@@ -1,4 +1,4 @@
-# Meri Tuner v0.2
+# Meri Tuner v0.3
 
 Afinador web para guitarra acústica. Hecho con HTML5, CSS3 y JavaScript Vanilla, sin dependencias externas. Diseño retro inspirado en una consola portátil, con sprites pixel art y mascota ranita.
 
@@ -48,12 +48,12 @@ Reemplaza TU-USUARIO por tu usuario. En Vercel, crea un proyecto importando el r
 
 En navegadores compatibles, usa el menú para instalar o añadir a pantalla de inicio. En Safari de iPhone, Compartir > Añadir a pantalla de inicio. Requiere una primera carga online para almacenar los recursos. La instalación, el acceso al micrófono y el modo offline deben verificarse en el dispositivo final.
 
-## Criterios de v0.2
+## Criterios de v0.3
 
 - Afinación estándar E2 A2 D3 G3 B3 E4, A4 = 440 Hz.
 - Auto identifica la cuerda estándar más cercana a la frecuencia detectada; si la guitarra está muy desafinada, usa el modo manual.
 - Manual elige la cuerda objetivo; el indicador muestra nota real y diferencia.
-- ±5 cents se considera afinado. Tres lecturas consecutivas dentro del margen marcan la cuerda con un check. El check indica que estuvo afinada en la sesión, no que siga afinada necesariamente.
+- ±5 cents se considera afinado. Tres lecturas consecutivas dentro del margen marcan la cuerda con un check. El check indica que estuvo afinada en la sesión, no que siga afinada necesariamente. Si al volver a tocarla el sistema detecta de forma estable una desviación moderada, retira el check.
 - El tono de referencia es sintetizado, no una grabación de guitarra. La escucha se pausa brevemente durante la reproducción para evitar auto detección.
 - Sin grabaciones, transmisión de audio ni backend.
 
@@ -64,3 +64,18 @@ Validar con guitarra acústica real, ruido ambiental y móvil de Miss Meri. Ajus
 ## Cambios v0.2
 
 Carcasa retro hecha en CSS, pantalla LCD funcional, guitarra acústica, iconos, ranita que cambia de pose según el estado y seis botones de cuerda. Los bocetos de pantallas y controles con texto fijo se guardan como referencia; el texto y el indicador real son HTML/CSS. No se modificó `js/pitch.js`.
+
+## Novedades v0.3 — Afinación guiada
+
+- El modo inicial es guiado/manual, con la sexta cuerda seleccionada. Puedes cambiar a automático.
+- Indicaciones grandes: tensar, aflojar, confirmar, afinada o comprobar cuerda si supera 100 cents de desviación.
+- Progreso, siguiente cuerda y reinicio; no es necesario detener el micrófono.
+- Avisos sonoros ascendentes, descendentes y de éxito, con interruptor y ejemplos. La captura se ignora durante el aviso y un pequeño margen posterior; los avisos no se repiten continuamente.
+- `js/guidance.js` contiene los umbrales y las melodías. Son sonidos originales sintetizados con Web Audio API.
+- Para actualizar el proyecto publicado, copia el contenido de esta carpeta encima de la carpeta local existente (no borres `.git`), ejecuta `git add .`, `git commit -m "Afinacion guiada v0.3"` y `git push`. No necesitas crear otro proyecto en Vercel. Si el celular sigue mostrando v0.2, cierra y vuelve a abrir la app con conexión y recarga.
+
+## v0.3.1 — Referencias visuales y sonoras
+
+- Comparación de nota real y objetivo, cinco notas cromáticas cercanas y escala de −50 a +50 cents con instrucciones en texto. La zona central es ±5 cents.
+- Seis referencias de audio independientes, ordenadas desde la cuerda 6 (gruesa) a la 1 (fina). El botón de repetición reproduce la referencia cada 2,6 s; se pausa el análisis mientras está activo. Detén la repetición para afinar con el micrófono.
+- 21 pruebas automatizadas. Actualiza el repositorio existente copiando estos archivos sin eliminar `.git`; luego `git add .`, `git commit -m "Afinacion guiada y referencias v0.3.1"`, `git push`.

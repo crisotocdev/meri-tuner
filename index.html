@@ -8,7 +8,7 @@
   <link rel="icon" href="./assets/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="./assets/icon-192.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./css/styles.css">
+  <link rel="stylesheet" href="./css/styles.css?v=0.3.2">
   <title>Meri Tuner · Afinador de guitarra</title>
 </head>
 <body>
@@ -19,33 +19,60 @@
     </header>
     <div class="bezel"><div class="bezel-label"><span>DOT MATRIX · ACOUSTIC TUNER</span><span>♥</span></div><section class="screen" aria-label="Pantalla de afinación">
       <div class="screen-top"><span>● AFINACIÓN ESTÁNDAR</span><span>A4 = 440 Hz</span></div>
-      <div class="note-line"><div><span class="screen-label">NOTA DETECTADA</span><div id="note" class="note">—</div></div><div class="frequency"><span class="screen-label">FRECUENCIA</span><strong id="frequency">— Hz</strong><span id="target">Objetivo: —</span></div></div>
+      <div id="current-string" class="current-string">6.ª cuerda · Mi (E2) · la más gruesa</div>
+      <div id="instruction" class="instruction" data-state="waiting" role="status" aria-live="polite"><strong id="instruction-title">Activa el micrófono</strong><span id="instruction-body">Empieza por la cuerda más gruesa.</span></div>
+      <div class="note-compare"><div class="note-card"><span class="screen-label">TU CUERDA SUENA</span><div id="note" class="note">—</div><strong id="frequency">— Hz</strong></div><span class="compare-arrow" aria-hidden="true">→</span><div class="note-card objective"><span class="screen-label">DEBE SONAR</span><div id="target-note" class="note">E2</div><strong id="target-solfege">Mi</strong><span id="target">Objetivo: 82.41 Hz</span></div></div>
+      <div class="nearby-notes" aria-label="Notas musicales cercanas al objetivo"><span class="nearby-title">Notas cercanas · centro = objetivo · punto = detectada</span><div id="nearby-notes" class="nearby-row"></div></div>
       <div class="meter" role="meter" id="meter" aria-label="Desviación en cents" aria-valuemin="-50" aria-valuemax="50" aria-valuenow="0" aria-valuetext="Sin señal">
         <div class="meter-track"><div class="center-zone"></div><div class="ticks"></div><span id="needle" class="needle" hidden></span></div>
-        <div class="meter-labels"><span>−50</span><span>0</span><span>+50</span></div>
+        <div class="meter-labels plain-meter"><span>−50</span><span>−25</span><span>0</span><span>+25</span><span>+50</span></div>
+        <div class="meter-legend"><span>↑ TENSAR<br><small>Suena grave</small></span><span>✓ BIEN<br><small>Centro</small></span><span>↓ AFLOJAR<br><small>Suena aguda</small></span></div>
       </div>
       <div class="status-row"><span id="status" role="status">Activa el micrófono</span><span id="cents">— ¢</span></div>
-      <div class="hint-row"><span><img src="./assets/sprites/up.png" alt=""> SUBIR</span><span id="heart" class="heart" aria-hidden="true"><img src="./assets/sprites/heart.png" alt=""></span><span>BAJAR <img src="./assets/sprites/down.png" alt=""></span></div>
+      <div class="hint-row"><span id="distance-hint">Toca una cuerda para ver tu posición.</span><span id="heart" class="heart" aria-hidden="true"><img src="./assets/sprites/heart.png" alt=""></span></div>
       <div class="lcd-companion"><img id="lcd-frog" src="./assets/sprites/frog-idle.png" alt="" width="76" height="55"><span id="frog-message">¡Hola, Miss Meri!</span><img class="lcd-sparkle" src="./assets/sprites/sparkle.png" alt=""></div>
     </section><div class="bezel-bottom"><span>● POWER</span><span>MERI TUNER</span></div></div>
     <section class="controls" aria-label="Controles del afinador">
       <div class="section-title"><h2>01 / Elige tu cuerda</h2><span>MI · LA · RE · SOL · SI · MI</span></div>
       <div class="modes" role="group" aria-label="Modo de afinación">
-        <button id="auto" class="mode" aria-pressed="true">AUTO</button><button id="manual" class="mode" aria-pressed="false">MANUAL</button>
+        <button id="auto" class="mode" aria-pressed="false">AUTO</button><button id="manual" class="mode" aria-pressed="true">GUIADO / MANUAL</button>
       </div>
       <div class="guitar-area">
         <div class="guitar-stage" aria-label="Guitarra acústica"><img class="guitar" src="./assets/sprites/guitar.png" alt="Guitarra acústica pixel art"><img class="stage-note" src="./assets/sprites/notes.png" alt=""></div>
         <div class="string-panel"><div class="string-heading"><img src="./assets/sprites/headstock.png" alt=""><span>6 CUERDAS<br>ESTÁNDAR</span></div><div id="strings" class="strings" role="group" aria-label="Cuerdas de guitarra"></div></div>
       </div>
+      <section class="locator-panel" aria-label="Ubicación visual de la cuerda">
+        <div class="locator-header">
+          <h3>Guía visual de cuerda</h3>
+          <span id="locator-caption">6.ª cuerda · Mi · lado izquierdo</span>
+        </div>
+        <div class="headstock-map" id="headstock-map" aria-hidden="true">
+          <div class="headstock-core">
+            <div class="string-lines">
+              <i class="line line-6"></i><i class="line line-5"></i><i class="line line-4"></i><i class="line line-3"></i><i class="line line-2"></i><i class="line line-1"></i>
+            </div>
+          </div>
+          <div class="peg left s6" data-string="6"><span>6</span><small>E</small></div>
+          <div class="peg left s5" data-string="5"><span>5</span><small>A</small></div>
+          <div class="peg left s4" data-string="4"><span>4</span><small>D</small></div>
+          <div class="peg right s3" data-string="3"><span>3</span><small>G</small></div>
+          <div class="peg right s2" data-string="2"><span>2</span><small>B</small></div>
+          <div class="peg right s1" data-string="1"><span>1</span><small>E</small></div>
+        </div>
+        <p class="locator-tip" id="locator-tip">Toca la 6.ª cuerda, la más gruesa. Su clavija está arriba a la izquierda.</p>
+      </section>
       <p class="small" id="mode-help">En automático, toca una cuerda a la vez. Puedes elegir una cuerda manualmente.</p>
+      <div class="progress-area"><div><strong id="progress-text">0 de 6 cuerdas afinadas</strong><span>Esta sesión</span></div><progress id="progress" max="6" value="0"></progress><div class="progress-actions"><button id="next-string" type="button" disabled>Siguiente cuerda →</button><button id="reset-progress" type="button">Reiniciar</button></div></div>
       <div class="action-controls"><div class="action"><button class="mic-button" id="mic" type="button" aria-pressed="false"><img class="control-icon" src="./assets/sprites/mic.png" alt=""> <span id="mic-label">ACTIVAR MICRÓFONO</span></button><span class="action-letter">A · MIC</span></div>
       <div class="action"><button id="tone" class="tone-button" type="button"><img class="control-icon" src="./assets/sprites/speaker.png" alt=""><span id="tone-label">Escuchar nota de referencia</span></button><span class="action-letter">B · AUDIO</span></div></div>
+      <section class="reference-panel" aria-label="Referencias de las seis cuerdas"><h3>02 / Escucha cómo debe sonar</h3><p>Pulsa el altavoz de cualquier cuerda. La nota de referencia se reproduce sin necesidad de activar el micrófono.</p><div class="reference-order"><span>6 · más gruesa</span><span>1 · más fina</span></div><div id="reference-strings" class="reference-strings"></div><button id="repeat-tone" type="button" aria-pressed="false">Repetir nota: NO</button><p class="reference-tip">Si activas la repetición, escucha la referencia y afina de oído. Detén la repetición para volver al micrófono.</p></section>
+      <div class="audio-options"><button id="sound-toggle" type="button" aria-pressed="true"><img src="./assets/sprites/speaker.png" alt=""><span id="sound-label">Avisos sonoros: SÍ</span></button><details class="sound-guide"><summary>¿Qué significan los sonidos?</summary><p>Escucha los ejemplos. Mientras suenan, deja de tocar.</p><div class="sound-examples"><button type="button" data-cue="low">↗ Tensar</button><button type="button" data-cue="high">↘ Aflojar</button><button type="button" data-cue="tuned">✓ Afinada</button></div></details></div>
       <p id="message" class="message" role="status">Tu audio se analiza en este dispositivo. No se graba ni se envía.</p>
     </section>
-    <details class="guide"><summary><img src="./assets/sprites/info.png" alt=""> 02 / ¿Cómo afinar?</summary><p>Empieza por la sexta cuerda (la más gruesa). Tócala al aire, sin pisar trastes. Si la nota está baja, aumenta la tensión lentamente; si está alta, aflójala. Cuando el indicador esté en el centro, pasa a la siguiente cuerda.</p><p>Si una cuerda está muy desafinada, usa el modo manual y una nota de referencia; no fuerces la tensión. Los cents indican la distancia respecto de la frecuencia objetivo.</p></details>
+    <details class="guide"><summary><img src="./assets/sprites/info.png" alt=""> 03 / ¿Cómo afinar?</summary><p>1. Activa el micrófono. 2. Toca solo la cuerda indicada, sin pisar trastes. 3. Si dice TENSAR, gira su clavija apenas para aumentar la tensión; si dice AFLOJAR, reduce la tensión. El sentido de giro depende de la guitarra. 4. Mira la Guía visual de cuerda para ubicar la clavija correspondiente. 5. Deja que la cuerda suene y vuelve a tocarla tras cada ajuste. Cuando aparezca ¡AFINADA!, pulsa Siguiente cuerda.</p><p>Si está muy lejos de la nota, comprueba la cuerda y escucha la referencia antes de ajustar. No fuerces la tensión. Los avisos sonoros son opcionales y no se repiten continuamente. El número en cents es solo un dato técnico: no necesitas entenderlo para afinar.</p></details>
     <div class="hardware" aria-hidden="true"><span>SELECT &nbsp; START</span><div class="speaker-grille"><i></i><i></i><i></i><i></i><i></i></div></div>
-    <footer><span>HECHO CON <span class="footer-heart">♥</span> POR CRIS</span><span>PARA MISS MERI · V0.2</span></footer>
+    <footer><span>HECHO CON <span class="footer-heart">♥</span> POR CRIS</span><span>PARA MISS MERI · V0.3.2</span></footer>
   </main>
-  <script type="module" src="./js/app.js"></script>
+  <script type="module" src="./js/app.js?v=0.3.2"></script>
 </body>
 </html>

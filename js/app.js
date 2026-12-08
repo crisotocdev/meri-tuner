@@ -1,62 +1,43 @@
-import { STRINGS, centsBetween, nearestString, noteFromHz, detectPitch } from './pitch.js';
+import { STRINGS, centsBetween, nearestString, noteFromHz, detectPitch } from './pitch.js?v=0.4.0';
 
-import { guidanceFor, nextUnfinished, CUES, nearbyFrequencies, distanceLabel } from './guidance.js';
+import { guidanceFor, nextUnfinished, CUES, nearbyFrequencies, distanceLabel } from './guidance.js?v=0.4.0';
 
 const $ = id => document.getElementById(id);
 const screen = document.querySelector('.screen');
-const ui = Object.fromEntries(['note','frequency','target','meter','needle','status','cents','auto','manual','strings','mode-help','mic','mic-label','tone','message'].map(id=>[id,$(id)]));
+const ui = Object.fromEntries(['note','frequency','target','meter','needle','status','cents','auto','manual','strings','mode-help','mic','mic-label','message'].map(id=>[id,$(id)]));
 const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-const state = { mode:'manual', selected:STRINGS[0], target:null, tuned:new Set(), active:false, busy:false, context:null, stream:null, analyser:null, samples:null, frame:0, history:[], lastGood:0, lastAnalysis:0, lastTarget:null, streak:0, muteUntil:0, toneNodes:null, listeningGeneration:0, sound:true, cueNodes:null, lastCueKey:null, lastCueTime:-Infinity, guidanceKey:null, guidanceStreak:0, repeat:false, repeatTimer:null };
+const state = { mode:'manual', selected:STRINGS[0], target:null, tuned:new Set(), active:false, busy:false, context:null, stream:null, analyser:null, samples:null, frame:0, history:[], lastGood:0, lastAnalysis:0, lastTarget:null, streak:0, muteUntil:0, reference:null,referenceGeneration:0, listeningGeneration:0, sound:true, cueNodes:null, lastCueKey:null, lastCueTime:-Infinity, guidanceKey:null, guidanceStreak:0 };
 const stringButtons = new Map();
-const referenceButtons = new Map();
-const locatorPegs = new Map();
+const referenceAudio = new Map(STRINGS.map(string=>{const audio=new Audio(`./assets/audio/${string.note}.wav`);audio.preload='auto';return [string.number,audio];}));
 let nearbyTarget = null;
-
 for (const string of STRINGS) {
-  const button = document.createElement('button');
-  button.type='button'; button.className='string'; button.setAttribute('aria-label',`Cuerda ${string.number}, ${string.solfege}, ${string.note}`);
-  button.innerHTML=`<span class="num">${string.number}</span><span class="name">${string.note[0]}</span><span class="solfege">${string.solfege}</span>`;
-  button.addEventListener('click',()=>{ state.selected=string; setMode('manual'); });
-  ui.strings.append(button); stringButtons.set(string.number,button);
-  const reference=document.createElement('button');
-  reference.type='button'; reference.className='reference-string';
-  reference.setAttribute('aria-label',`Escuchar cuerda ${string.number}, ${string.solfege} ${string.note}`);
-  reference.innerHTML=`<span>${string.number}ª</span><strong>${string.note}</strong><small>${string.solfege}</small><i style="--thickness:${string.number*.55+1}px" aria-hidden="true"></i><img src="./assets/sprites/speaker.png" alt="">`;
-  reference.addEventListener('click',()=>{const repeat=state.repeat;state.selected=string;setMode('manual');if(repeat)setRepeat(true);playReference();});
-  $('reference-strings').append(reference);referenceButtons.set(string.number,reference);
+  const button=document.createElement('button');
+  button.type='button';button.className='string';button.dataset.string=string.number;
+  button.setAttribute('aria-label',`Seleccionar y escuchar cuerda ${string.number}, ${string.solfege} ${string.note}`);
+  button.innerHTML=`<span class="name">${string.note}</span><span class="num">${string.number}ª ${string.solfege}</span><img src="./assets/sprites/speaker.png" alt="">`;
+  button.addEventListener('click',()=>{state.selected=string;setMode('manual');playReference(string);});
+  ui.strings.append(button);stringButtons.set(string.number,button);
 }
-for(const peg of document.querySelectorAll('.peg[data-string]')) locatorPegs.set(Number(peg.dataset.string), peg);
-function stringLocationText(string){
-  const side = string.number >= 4 ? 'lado izquierdo' : 'lado derecho';
-  const vertical = string.number === 6 || string.number === 3 ? 'arriba' : string.number === 5 || string.number === 2 ? 'al centro' : 'abajo';
-  const thickness = string.number === 6 ? 'la más gruesa' : string.number === 1 ? 'la más delgada' : string.number === 5 ? 'gruesa' : string.number === 2 ? 'fina' : 'intermedia';
-  return { side, vertical, thickness, text: `${string.number}.ª cuerda · ${string.solfege} (${string.note}) · ${vertical} a la ${side.replace('lado ','')}` };
-}
-function refreshLocator(target, detected){
-  for(const [number, peg] of locatorPegs){
-    peg.classList.toggle('is-target', target?.number === number);
-    peg.classList.toggle('is-detected', detected?.number === number);
+function refreshLocator(target){
+  for(const line of document.querySelectorAll('[data-line]')){
+    const number=Number(line.dataset.line);
+    line.classList.toggle('is-target',target?.number===number);
+    line.classList.toggle('is-tuned',state.tuned.has(number)&&target?.number!==number);
   }
-  if(!target){
-    setText('locator-caption','Toca una cuerda para ver su lugar');
-    setText('locator-tip','Cuando elijas o toques una cuerda, aquí verás qué clavija corresponde.');
-    return;
-  }
-  const loc = stringLocationText(target);
-  setText('locator-caption', `${target.number}.ª cuerda · ${target.solfege} (${target.note}) · ${loc.vertical} · ${loc.side}`);
-  setText('locator-tip', `Toca la ${target.number}.ª cuerda, ${loc.thickness}. Su clavija está ${loc.vertical} en el ${loc.side}.`);
+  if(!target){setText('locator-caption','Modo automático · esperando cuerda');setText('locator-tip','Toca una sola cuerda al aire o pulsa una nota para escucharla.');return;}
+  const side=target.number>=4?'izquierda':'derecha';
+  const vertical=[4,3].includes(target.number)?'arriba':[5,2].includes(target.number)?'al centro':'abajo';
+  setText('locator-caption',`${target.number}.ª cuerda · ${target.solfege} (${target.note})`);
+  const thickness=target.number===6?' (la más gruesa)':target.number===1?' (la más fina)':'';
+  setText('locator-tip',`Toca la cuerda ${target.number}${thickness}. En este clavijero: ${vertical}, ${side}. Sigue la cuerda en tu guitarra.`);
 }
-
 function refreshStrings(){
   for(const [number,button] of stringButtons){
     const target=(state.mode==='manual'?state.selected:state.target)?.number===number;
     button.classList.toggle('is-target',target); button.classList.toggle('is-tuned',state.tuned.has(number));
     button.setAttribute('aria-pressed',String(target));
   }
-  const ref=state.mode==='manual'?state.selected:(state.target||state.selected);
-  $('tone-label').textContent=`Escuchar ${ref.solfege} (${ref.note})`;
   const target=state.mode==='manual'?state.selected:state.target;
-  for(const [number,button] of referenceButtons)button.classList.toggle('is-target',target?.number===number);
   setText('target-note',target?.note||'—');setText('target-solfege',target?.solfege||'Toca una cuerda');
   if(nearbyTarget!==target?.note){
     nearbyTarget=target?.note;
@@ -67,11 +48,11 @@ function refreshStrings(){
   setText('current-string',target?`${target.number}.ª cuerda · ${target.solfege} (${target.note})${detail}`:'Modo automático · toca una sola cuerda');
   setText('progress-text',`${state.tuned.size} de 6 cuerdas afinadas`);
   $('progress').value=state.tuned.size;
-  refreshLocator(target||state.selected, state.target);
+  refreshLocator(target);
   $('next-string').disabled=state.mode!=='manual'||!state.tuned.has(state.selected.number)||state.tuned.size===6;
 }
 function setMode(mode){
-  setRepeat(false); stopTone(); stopCue(); state.lastCueKey=null; state.guidanceKey=null; state.guidanceStreak=0; state.mode=mode; state.target=null; state.history=[]; state.lastTarget=null; state.streak=0;
+  stopReference(); stopCue(); state.lastCueKey=null; state.guidanceKey=null; state.guidanceStreak=0; state.mode=mode; state.target=null; state.history=[]; state.lastTarget=null; state.streak=0;
   ui.auto.setAttribute('aria-pressed',String(mode==='auto'));
   ui.manual.setAttribute('aria-pressed',String(mode==='manual'));
   ui['mode-help'].textContent=mode==='auto'?'En automático, toca una cuerda a la vez. Puedes elegir una cuerda manualmente.':`Modo manual: cuerda ${state.selected.number} (${state.selected.solfege}). Tócala al aire.`;
@@ -149,7 +130,6 @@ function renderPitch(hz){
   showGuidance(kind,confirmed);
   setText('distance-hint',distanceLabel(cents));
   refreshStrings();
-  refreshLocator(target, target);
   for(const n of $('nearby-notes').children)n.classList.toggle('detected',n.textContent===noteFromHz(hz));
   if(state.guidanceStreak>=3 && kind!=='check' && (kind!=='tuned'||confirmed)) maybeCue(justCompleted?'complete':kind,key);
 }
@@ -162,7 +142,7 @@ async function getContext(){
 function loop(now){
   if(!state.active)return;
   state.frame=requestAnimationFrame(loop);
-  if(state.repeat||now<state.muteUntil)return;
+  if(state.reference||now<state.muteUntil)return;
   if(now-state.lastAnalysis<65)return;
   state.lastAnalysis=now;
   state.analyser.getFloatTimeDomainData(state.samples);
@@ -209,7 +189,7 @@ async function startMic(){
     ui.message.textContent=messages[error.name]||`No se pudo activar el micrófono: ${error.message}`;
   }finally{state.busy=false;ui.mic.disabled=false;}
 }
-ui.mic.addEventListener('click',()=>{if(state.busy)return;setRepeat(false);stopTone();if(state.active){stopMic();ui.message.textContent='Micrófono detenido. Puedes escuchar una nota de referencia.';}else startMic();});
+ui.mic.addEventListener('click',()=>{if(state.busy)return;stopReference();if(state.active){stopMic();ui.message.textContent='Micrófono detenido. Puedes escuchar una nota de referencia.';}else startMic();});
 // Los avisos no se repiten cada frame y la escucha se pausa para no captar el altavoz.
 function stopCue(){
   const nodes=state.cueNodes;if(!nodes)return;state.cueNodes=null;
@@ -231,7 +211,7 @@ function playCue(kind,context){
   state.muteUntil=Math.max(state.muteUntil,performance.now()+notes.length*step*1000+220);
 }
 function maybeCue(kind,key){
-  if(!state.sound||state.context?.state!=='running'||state.toneNodes||state.lastCueKey===key)return;
+  if(!state.sound||state.context?.state!=='running'||state.reference||state.lastCueKey===key)return;
   // El éxito se prioriza; los demás cambios esperan al menos 1,3 s.
   if(!['tuned','complete'].includes(kind)&&performance.now()-state.lastCueTime<1300)return;
   state.lastCueKey=key;state.lastCueTime=performance.now();playCue(kind,state.context);
@@ -242,40 +222,37 @@ $('sound-toggle').addEventListener('click',()=>{
   if(!state.sound)stopCue();else state.lastCueKey=null;
 });
 for(const button of document.querySelectorAll('[data-cue]'))button.addEventListener('click',async()=>{
-  try{setRepeat(false);const context=await getContext();stopTone();playCue(button.dataset.cue,context);}
+  try{stopReference();const context=await getContext();playCue(button.dataset.cue,context);}
   catch(error){ui.message.textContent=`No se pudo reproducir el sonido: ${error.message}`;}
 });
-function stopTone(){
-  if(!state.toneNodes)return;
-  const nodes=state.toneNodes;state.toneNodes=null;
-  nodes.oscillators.forEach(o=>{try{o.stop();}catch{} o.disconnect();});nodes.gain.disconnect();
+// HTMLAudioElement.play() se invoca directamente en el clic, sin esperar permisos ni AudioContext.
+function stopReference(){
+  state.referenceGeneration++;
+  if(state.reference){const audio=state.reference.audio;audio.pause();audio.currentTime=0;audio.onended=null;audio.onerror=null;state.reference=null;state.muteUntil=Math.max(state.muteUntil,performance.now()+220);}
+  for(const button of stringButtons.values())button.classList.remove('is-playing');
+  setText('audio-status','♪ Pulsa una nota para escucharla.');
 }
-async function playReference(){
+function playReference(string){
+  stopReference();stopCue();
+  const audio=referenceAudio.get(string.number),generation=state.referenceGeneration;
+  state.reference={audio,string};
+  const button=stringButtons.get(string.number);button.classList.add('is-playing');
+  clearReading('Escucha la referencia');
+  setText('audio-status',`♪ Preparando ${string.solfege} (${string.note})…`);
+  const finish=(error=false)=>{
+    if(generation!==state.referenceGeneration)return;
+    stopReference();
+    clearReading(state.active?'Toca una cuerda':'Activa el micrófono');
+    setText('audio-status',error?'No se pudo reproducir. Pulsa de nuevo y comprueba el volumen.':`✓ ${string.note} · pulsa otra vez para repetir.`);
+  };
+  audio.onended=()=>finish();audio.onerror=()=>finish(true);
   try{
-    const context=await getContext();stopTone();stopCue();
-    const target=state.mode==='manual'?state.selected:(state.target||state.selected);
-    const time=context.currentTime;const gain=context.createGain();
-    gain.gain.setValueAtTime(.0001,time);gain.gain.exponentialRampToValueAtTime(.17,time+.025);gain.gain.exponentialRampToValueAtTime(.0001,time+1.65);gain.connect(context.destination);
-    const oscillators=[1,2,3].map((harmonic,i)=>{const oscillator=context.createOscillator();const level=context.createGain();level.gain.value=[1,.16,.06][i];oscillator.frequency.value=target.hz*harmonic;oscillator.connect(level).connect(gain);oscillator.start(time);oscillator.stop(time+1.7);oscillator.addEventListener('ended',()=>{oscillator.disconnect();level.disconnect();});return oscillator;});
-    const nodes={oscillators,gain};state.toneNodes=nodes;oscillators[0].addEventListener('ended',()=>{if(state.toneNodes===nodes){gain.disconnect();state.toneNodes=null;}});
-    state.muteUntil=performance.now()+1950;clearReading('Escucha la referencia');
-    const playbackEnd=state.muteUntil;
-    setTimeout(()=>{if(state.repeat||state.muteUntil!==playbackEnd)return;if(!state.active){clearReading('Activa el micrófono');ui.message.textContent='Puedes escuchar otra referencia o activar el micrófono.';}else if(ui.needle.hidden){setStatus('Toca una cuerda');waitingInstruction('Toca una cuerda');ui.message.textContent='Escuchando. Toca una cuerda a la vez.';}},1950);
-    ui.message.textContent=`Reproduciendo ${target.solfege} (${target.note}, ${target.hz.toFixed(2)} Hz). La detección se pausa brevemente.`;
-  }catch(error){ui.message.textContent=`No se pudo reproducir el tono: ${error.message}`;}
+    audio.currentTime=0;audio.volume=1;
+    const playing=audio.play();
+    Promise.resolve(playing).then(()=>{if(generation===state.referenceGeneration)setText('audio-status',`♪ Sonando ${string.solfege} (${string.note}) · ${string.hz.toFixed(2)} Hz`);}).catch(()=>finish(true));
+  }catch{finish(true);}
 }
-function setRepeat(enabled){
-  state.repeat=enabled;clearInterval(state.repeatTimer);state.repeatTimer=null;
-  $('repeat-tone').setAttribute('aria-pressed',String(enabled));setText('repeat-tone',`Repetir nota: ${enabled?'SÍ · detener':'NO'}`);
-  if(enabled){state.repeatTimer=setInterval(()=>playReference(),2600);}
-  else if(state.toneNodes){stopTone();}
-}
-ui.tone.addEventListener('click',()=>playReference());
-$('repeat-tone').addEventListener('click',()=>{
-  const enabled=!state.repeat;setRepeat(enabled);
-  if(enabled){if(state.mode==='auto'){const target=state.target||state.selected;state.selected=target;setMode('manual');setRepeat(true);}playReference();}else{state.muteUntil=performance.now()+200;clearReading(state.active?'Toca una cuerda':'Activa el micrófono');ui.message.textContent='Repetición detenida.';}
-});
-window.addEventListener('pagehide',()=>{setRepeat(false);stopMic();stopTone();});
+window.addEventListener('pagehide',()=>{stopReference();stopMic();});
 setMode('manual');
 // Evitamos el caché PWA durante el desarrollo local para ver cambios inmediatamente.
 if('serviceWorker' in navigator && !['localhost','127.0.0.1','[::1]'].includes(location.hostname)){

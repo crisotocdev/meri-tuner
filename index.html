@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#79566a">
+  <meta name="description" content="Afinador de guitarra acústica para Miss Meri.">
+  <link rel="icon" href="./assets/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="./assets/icon-192.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./css/styles.css">
+  <title>Meri Tuner · Afinador de guitarra</title>
+</head>
+<body>
+  <main class="console">
+    <header class="brand">
+      <div class="brand-copy"><p class="eyebrow"><span class="power-dot"></span> ACOUSTIC CLUB / 01</p><h1>Meri<span> Tuner</span></h1><p class="subtitle">Tu pequeño compañero musical.</p></div>
+      <img class="brand-icon" src="./assets/sprites/frog.png" alt="" width="64" height="64">
+    </header>
+    <div class="bezel"><div class="bezel-label"><span>DOT MATRIX · ACOUSTIC TUNER</span><span>♥</span></div><section class="screen" aria-label="Pantalla de afinación">
+      <div class="screen-top"><span>● AFINACIÓN ESTÁNDAR</span><span>A4 = 440 Hz</span></div>
+      <div class="note-line"><div><span class="screen-label">NOTA DETECTADA</span><div id="note" class="note">—</div></div><div class="frequency"><span class="screen-label">FRECUENCIA</span><strong id="frequency">— Hz</strong><span id="target">Objetivo: —</span></div></div>
+      <div class="meter" role="meter" id="meter" aria-label="Desviación en cents" aria-valuemin="-50" aria-valuemax="50" aria-valuenow="0" aria-valuetext="Sin señal">
+        <div class="meter-track"><div class="center-zone"></div><div class="ticks"></div><span id="needle" class="needle" hidden></span></div>
+        <div class="meter-labels"><span>−50</span><span>0</span><span>+50</span></div>
+      </div>
+      <div class="status-row"><span id="status" role="status">Activa el micrófono</span><span id="cents">— ¢</span></div>
+      <div class="hint-row"><span><img src="./assets/sprites/up.png" alt=""> SUBIR</span><span id="heart" class="heart" aria-hidden="true"><img src="./assets/sprites/heart.png" alt=""></span><span>BAJAR <img src="./assets/sprites/down.png" alt=""></span></div>
+      <div class="lcd-companion"><img id="lcd-frog" src="./assets/sprites/frog-idle.png" alt="" width="76" height="55"><span id="frog-message">¡Hola, Miss Meri!</span><img class="lcd-sparkle" src="./assets/sprites/sparkle.png" alt=""></div>
+    </section><div class="bezel-bottom"><span>● POWER</span><span>MERI TUNER</span></div></div>
+    <section class="controls" aria-label="Controles del afinador">
+      <div class="section-title"><h2>01 / Elige tu cuerda</h2><span>MI · LA · RE · SOL · SI · MI</span></div>
+      <div class="modes" role="group" aria-label="Modo de afinación">
+        <button id="auto" class="mode" aria-pressed="true">AUTO</button><button id="manual" class="mode" aria-pressed="false">MANUAL</button>
+      </div>
+      <div class="guitar-area">
+        <div class="guitar-stage" aria-label="Guitarra acústica"><img class="guitar" src="./assets/sprites/guitar.png" alt="Guitarra acústica pixel art"><img class="stage-note" src="./assets/sprites/notes.png" alt=""></div>
+        <div class="string-panel"><div class="string-heading"><img src="./assets/sprites/headstock.png" alt=""><span>6 CUERDAS<br>ESTÁNDAR</span></div><div id="strings" class="strings" role="group" aria-label="Cuerdas de guitarra"></div></div>
+      </div>
+      <p class="small" id="mode-help">En automático, toca una cuerda a la vez. Puedes elegir una cuerda manualmente.</p>
+      <div class="action-controls"><div class="action"><button class="mic-button" id="mic" type="button" aria-pressed="false"><img class="control-icon" src="./assets/sprites/mic.png" alt=""> <span id="mic-label">ACTIVAR MICRÓFONO</span></button><span class="action-letter">A · MIC</span></div>
+      <div class="action"><button id="tone" class="tone-button" type="button"><img class="control-icon" src="./assets/sprites/speaker.png" alt=""><span id="tone-label">Escuchar nota de referencia</span></button><span class="action-letter">B · AUDIO</span></div></div>
+      <p id="message" class="message" role="status">Tu audio se analiza en este dispositivo. No se graba ni se envía.</p>
+    </section>
+    <details class="guide"><summary><img src="./assets/sprites/info.png" alt=""> 02 / ¿Cómo afinar?</summary><p>Empieza por la sexta cuerda (la más gruesa). Tócala al aire, sin pisar trastes. Si la nota está baja, aumenta la tensión lentamente; si está alta, aflójala. Cuando el indicador esté en el centro, pasa a la siguiente cuerda.</p><p>Si una cuerda está muy desafinada, usa el modo manual y una nota de referencia; no fuerces la tensión. Los cents indican la distancia respecto de la frecuencia objetivo.</p></details>
+    <div class="hardware" aria-hidden="true"><span>SELECT &nbsp; START</span><div class="speaker-grille"><i></i><i></i><i></i><i></i><i></i></div></div>
+    <footer><span>HECHO CON <span class="footer-heart">♥</span> POR CRIS</span><span>PARA MISS MERI · V0.2</span></footer>
+  </main>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

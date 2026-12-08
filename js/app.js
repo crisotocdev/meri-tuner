@@ -1,260 +1,39 @@
-import { STRINGS, centsBetween, nearestString, noteFromHz, detectPitch } from './pitch.js?v=0.4.0';
-
-import { guidanceFor, nextUnfinished, CUES, nearbyFrequencies, distanceLabel } from './guidance.js?v=0.4.0';
-
-const $ = id => document.getElementById(id);
-const screen = document.querySelector('.screen');
-const ui = Object.fromEntries(['note','frequency','target','meter','needle','status','cents','auto','manual','strings','mode-help','mic','mic-label','message'].map(id=>[id,$(id)]));
-const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-const state = { mode:'manual', selected:STRINGS[0], target:null, tuned:new Set(), active:false, busy:false, context:null, stream:null, analyser:null, samples:null, frame:0, history:[], lastGood:0, lastAnalysis:0, lastTarget:null, streak:0, muteUntil:0, reference:null,referenceGeneration:0, listeningGeneration:0, sound:true, cueNodes:null, lastCueKey:null, lastCueTime:-Infinity, guidanceKey:null, guidanceStreak:0 };
-const stringButtons = new Map();
-const referenceAudio = new Map(STRINGS.map(string=>{const audio=new Audio(`./assets/audio/${string.note}.wav`);audio.preload='auto';return [string.number,audio];}));
-let nearbyTarget = null;
-for (const string of STRINGS) {
-  const button=document.createElement('button');
-  button.type='button';button.className='string';button.dataset.string=string.number;
-  button.setAttribute('aria-label',`Seleccionar y escuchar cuerda ${string.number}, ${string.solfege} ${string.note}`);
-  button.innerHTML=`<span class="name">${string.note}</span><span class="num">${string.number}ª ${string.solfege}</span><img src="./assets/sprites/speaker.png" alt="">`;
-  button.addEventListener('click',()=>{state.selected=string;setMode('manual');playReference(string);});
-  ui.strings.append(button);stringButtons.set(string.number,button);
-}
-function refreshLocator(target){
-  for(const line of document.querySelectorAll('[data-line]')){
-    const number=Number(line.dataset.line);
-    line.classList.toggle('is-target',target?.number===number);
-    line.classList.toggle('is-tuned',state.tuned.has(number)&&target?.number!==number);
-  }
-  if(!target){setText('locator-caption','Modo automático · esperando cuerda');setText('locator-tip','Toca una sola cuerda al aire o pulsa una nota para escucharla.');return;}
-  const side=target.number>=4?'izquierda':'derecha';
-  const vertical=[4,3].includes(target.number)?'arriba':[5,2].includes(target.number)?'al centro':'abajo';
-  setText('locator-caption',`${target.number}.ª cuerda · ${target.solfege} (${target.note})`);
-  const thickness=target.number===6?' (la más gruesa)':target.number===1?' (la más fina)':'';
-  setText('locator-tip',`Toca la cuerda ${target.number}${thickness}. En este clavijero: ${vertical}, ${side}. Sigue la cuerda en tu guitarra.`);
-}
-function refreshStrings(){
-  for(const [number,button] of stringButtons){
-    const target=(state.mode==='manual'?state.selected:state.target)?.number===number;
-    button.classList.toggle('is-target',target); button.classList.toggle('is-tuned',state.tuned.has(number));
-    button.setAttribute('aria-pressed',String(target));
-  }
-  const target=state.mode==='manual'?state.selected:state.target;
-  setText('target-note',target?.note||'—');setText('target-solfege',target?.solfege||'Toca una cuerda');
-  if(nearbyTarget!==target?.note){
-    nearbyTarget=target?.note;
-    $('nearby-notes').replaceChildren(...(target?nearbyFrequencies(target.hz).map((hz,i)=>{const el=document.createElement('span');el.className=i===2?'nearby-note goal':'nearby-note';el.textContent=noteFromHz(hz);return el;}):[]));
-    document.querySelector('.nearby-notes').hidden=!target;
-  }
-  const detail=target?.number===6?' · la más gruesa':target?.number===1?' · la más delgada':'';
-  setText('current-string',target?`${target.number}.ª cuerda · ${target.solfege} (${target.note})${detail}`:'Modo automático · toca una sola cuerda');
-  setText('progress-text',`${state.tuned.size} de 6 cuerdas afinadas`);
-  $('progress').value=state.tuned.size;
-  refreshLocator(target);
-  $('next-string').disabled=state.mode!=='manual'||!state.tuned.has(state.selected.number)||state.tuned.size===6;
-}
-function setMode(mode){
-  stopReference(); stopCue(); state.lastCueKey=null; state.guidanceKey=null; state.guidanceStreak=0; state.mode=mode; state.target=null; state.history=[]; state.lastTarget=null; state.streak=0;
-  ui.auto.setAttribute('aria-pressed',String(mode==='auto'));
-  ui.manual.setAttribute('aria-pressed',String(mode==='manual'));
-  ui['mode-help'].textContent=mode==='auto'?'En automático, toca una cuerda a la vez. Puedes elegir una cuerda manualmente.':`Modo manual: cuerda ${state.selected.number} (${state.selected.solfege}). Tócala al aire.`;
-  clearReading(state.active?'Toca una cuerda':'Activa el micrófono');
-}
-ui.auto.addEventListener('click',()=>setMode('auto'));
-ui.manual.addEventListener('click',()=>setMode('manual'));
-$('next-string').addEventListener('click',()=>{
-  const next=nextUnfinished(STRINGS,state.selected,state.tuned);
-  if(next){state.selected=next;setMode('manual');}
-});
-$('reset-progress').addEventListener('click',()=>{state.tuned.clear();state.selected=STRINGS[0];setMode('manual');});
-function setText(id,text){const el=$(id);if(el.textContent!==text)el.textContent=text;}
-function instruction(kind,title,body){
-  $('instruction').dataset.state=kind;setText('instruction-title',title);setText('instruction-body',body);
-}
-function waitingInstruction(text){
-  if(text==='Escucha la referencia'){instruction('waiting','Escucha la nota','Espera a que termine el sonido y vuelve a tocar tu cuerda.');return;}
-  if(state.tuned.size===6){instruction('complete','¡Las seis cuerdas!','¡Lo lograste, Miss Meri! Puedes volver a comprobarlas o reiniciar.');return;}
-  if(!state.active){instruction('waiting','Activa el micrófono','Elige una cuerda y permite el acceso al micrófono.');return;}
-  if(state.mode==='manual'&&state.tuned.has(state.selected.number)){instruction('tuned','¡Cuerda completada!','Pulsa Siguiente cuerda o tócala de nuevo para comprobarla.');return;}
-  instruction('waiting','Toca una sola cuerda',state.mode==='manual'?`Toca la cuerda ${state.selected.number} (${state.selected.solfege}) al aire, sin pisar trastes.`:'Toca una cuerda al aire, sin pisar trastes.');
-}
-function showGuidance(kind,confirmed){
-  if(kind==='check'){instruction(kind,'Comprueba la cuerda','La nota está muy lejos. Escucha la referencia y confirma que elegiste la cuerda correcta. No fuerces la clavija.');return;}
-  if(kind==='low'){instruction(kind,'↑ Tensa un poquito','Suena demasiado grave. Aumenta apenas la tensión y vuelve a tocar.');return;}
-  if(kind==='high'){instruction(kind,'↓ Afloja un poquito','Suena demasiado aguda. Reduce apenas la tensión y vuelve a tocar.');return;}
-  if(!confirmed){instruction('waiting','¡Casi está!','Deja que la cuerda suene un instante para confirmar.');return;}
-  if(state.tuned.size===6){instruction('complete','¡Las seis cuerdas afinadas!','¡Lo lograste, Miss Meri!');return;}
-  instruction('tuned','✓ ¡Cuerda afinada!',state.mode==='manual'?'¡Muy bien! Pulsa Siguiente cuerda.':'¡Muy bien! Toca otra cuerda.');
-}
-const frogImages = {idle:'frog-idle', wave:'frog-wave', heart:'frog-heart', hearts:'frog-hearts'};
-let frogState = '';
-function updateFrog(mode, text){
-  if(frogState!==mode){$('lcd-frog').src=`./assets/sprites/${frogImages[mode]}.png`;frogState=mode;}
-  if($('frog-message').textContent!==text) $('frog-message').textContent=text;
-}
-function setStatus(text){
-  if(ui.status.textContent!==text) ui.status.textContent=text;
-  if(text==='¡Afinada!') updateFrog('hearts',state.tuned.size===6?'¡Las seis cuerdas!':'¡Muy bien, Meri!');
-  else if(text==='Tensa un poquito ↑'||text==='Afloja un poquito ↓'||text==='Comprueba la cuerda') updateFrog('idle','¡Tú puedes!');
-  else if(text==='Toca una cuerda') updateFrog('wave','Te estoy escuchando…');
-  else if(text==='Escucha la referencia') updateFrog('heart','Escucha con atención');
-  else updateFrog('heart','¡Hola, Miss Meri!');
-}
-function clearReading(text){
-  state.history=[]; state.streak=0; state.lastTarget=null; state.target=null; state.guidanceKey=null;state.guidanceStreak=0;
-  ui.note.textContent='—'; ui.frequency.textContent='— Hz'; ui.cents.textContent='— ¢';
-  ui.target.textContent=state.mode==='manual'?`Objetivo: ${state.selected.hz.toFixed(2)} Hz`:'Objetivo: —';
-  ui.needle.hidden=true; setText('distance-hint',distanceLabel(NaN)); for(const n of $('nearby-notes').children)n.classList.remove('detected'); ui.meter.setAttribute('aria-valuenow','0'); ui.meter.setAttribute('aria-valuetext','Sin señal');
-  screen.classList.remove('in-tune'); setStatus(text); waitingInstruction(text); refreshStrings();
-}
-function renderPitch(hz){
-  const target=state.mode==='manual'?state.selected:nearestString(hz);
-  state.target=target;
-  const cents=centsBetween(hz,target.hz); const rounded=Math.round(cents); const kind=guidanceFor(cents); const inTune=kind==='tuned';
-  if(state.lastTarget!==target.number){state.streak=0;state.lastTarget=target.number;}
-  state.streak=inTune?state.streak+1:0;
-  const confirmed=state.streak>=3;
-  const wasComplete=state.tuned.size===6;
-  if(confirmed) state.tuned.add(target.number);
-  const justCompleted=!wasComplete&&state.tuned.size===6;
-  const key=`${target.number}:${kind}`;
-  if(state.guidanceKey===key)state.guidanceStreak++;else{state.guidanceKey=key;state.guidanceStreak=1;}
-  // Si el usuario vuelve a comprobar una cuerda y está desafinada, retira su check.
-  if(state.guidanceStreak>=3&&(kind==='low'||kind==='high'))state.tuned.delete(target.number);
-  ui.note.textContent=noteFromHz(hz); ui.frequency.textContent=`${hz.toFixed(2)} Hz`;
-  ui.target.textContent=`Objetivo: ${target.hz.toFixed(2)} Hz`;
-  ui.cents.textContent=`${rounded>0?'+':''}${rounded} ¢`;
-  const clamped=Math.max(-50,Math.min(50,cents));
-  ui.needle.hidden=false; ui.needle.style.left=`${50+clamped}%`;
-  ui.meter.setAttribute('aria-valuenow',String(Math.round(clamped))); ui.meter.setAttribute('aria-valuetext',`${rounded} cents`);
-  screen.classList.toggle('in-tune',confirmed);
-  setStatus(confirmed?'¡Afinada!':inTune?'Confirmando…':kind==='check'?'Comprueba la cuerda':kind==='low'?'Tensa un poquito ↑':'Afloja un poquito ↓');
-  showGuidance(kind,confirmed);
-  setText('distance-hint',distanceLabel(cents));
-  refreshStrings();
-  for(const n of $('nearby-notes').children)n.classList.toggle('detected',n.textContent===noteFromHz(hz));
-  if(state.guidanceStreak>=3 && kind!=='check' && (kind!=='tuned'||confirmed)) maybeCue(justCompleted?'complete':kind,key);
-}
-async function getContext(){
-  if(!AudioContextClass) throw new Error('Este navegador no permite analizar audio.');
-  if(!state.context||state.context.state==='closed') state.context=new AudioContextClass();
-  if(state.context.state==='suspended') await state.context.resume();
-  return state.context;
-}
-function loop(now){
-  if(!state.active)return;
-  state.frame=requestAnimationFrame(loop);
-  if(state.reference||now<state.muteUntil)return;
-  if(now-state.lastAnalysis<65)return;
-  state.lastAnalysis=now;
-  state.analyser.getFloatTimeDomainData(state.samples);
-  const result=detectPitch(state.samples,state.context.sampleRate);
-  if(!result){if(now-state.lastGood>400 && !ui.needle.hidden)clearReading('Toca una cuerda');else if(now-state.lastGood>400)setStatus('Toca una cuerda');return;}
-  state.lastGood=now;
-  const previous=state.history.at(-1);
-  if(previous && Math.abs(centsBetween(result.hz,previous))>80)state.history=[];
-  state.history.push(result.hz); if(state.history.length>5)state.history.shift();
-  const sorted=[...state.history].sort((a,b)=>a-b);
-  renderPitch(sorted[Math.floor(sorted.length/2)]);
-}
-function micUI(active){ui.mic.setAttribute('aria-pressed',String(active));ui['mic-label'].textContent=active?'DETENER MICRÓFONO':'ACTIVAR MICRÓFONO';}
-function stopMic(){
-  stopCue(); state.listeningGeneration++; state.active=false; cancelAnimationFrame(state.frame);
-  state.stream?.getTracks().forEach(track=>track.stop()); state.stream=null;
-  state.analyser?.disconnect(); state.analyser=null; state.samples=null;
-  micUI(false); clearReading('Micrófono apagado');
-}
-async function startMic(){
-  if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia){ui.message.textContent='El micrófono necesita HTTPS o localhost y un navegador compatible.';return;}
-  state.busy=true;ui.mic.disabled=true;ui.message.textContent='Solicitando permiso para usar el micrófono…';
-  const generation=++state.listeningGeneration;
-  let stream;
-  try{
-    const context=await getContext();
-    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false},video:false});
-    if(generation!==state.listeningGeneration){stream.getTracks().forEach(t=>t.stop());return;}
-    if(context.state==='suspended')await context.resume();
-    if(generation!==state.listeningGeneration){stream.getTracks().forEach(t=>t.stop());return;}
-    state.stream=stream;
-    const source=context.createMediaStreamSource(stream);
-    state.analyser=context.createAnalyser();state.analyser.fftSize=4096;
-    source.connect(state.analyser); // Sin conexión a los altavoces: evita el acople.
-    state.samples=new Float32Array(state.analyser.fftSize);
-    state.active=true;state.lastCueKey=null;state.guidanceKey=null;state.guidanceStreak=0;state.lastGood=0;state.lastAnalysis=0;micUI(true);clearReading('Toca una cuerda');
-    stream.getAudioTracks().forEach(track=>track.addEventListener('ended',()=>{if(state.stream===stream){stopMic();ui.message.textContent='El micrófono se desconectó.';}}));
-    ui.message.textContent='Escuchando. Acerca la guitarra y toca una cuerda a la vez.';
-    state.frame=requestAnimationFrame(loop);
-  }catch(error){
-    stream?.getTracks().forEach(t=>t.stop()); if(generation!==state.listeningGeneration)return;
-    stopMic();
-    const messages={NotAllowedError:'Permiso denegado. Habilita el micrófono en los ajustes del navegador.',NotFoundError:'No se encontró un micrófono.',NotReadableError:'No se pudo acceder al micrófono. Comprueba si otra aplicación lo está usando.'};
-    ui.message.textContent=messages[error.name]||`No se pudo activar el micrófono: ${error.message}`;
-  }finally{state.busy=false;ui.mic.disabled=false;}
-}
-ui.mic.addEventListener('click',()=>{if(state.busy)return;stopReference();if(state.active){stopMic();ui.message.textContent='Micrófono detenido. Puedes escuchar una nota de referencia.';}else startMic();});
-// Los avisos no se repiten cada frame y la escucha se pausa para no captar el altavoz.
-function stopCue(){
-  const nodes=state.cueNodes;if(!nodes)return;state.cueNodes=null;
-  for(const o of nodes){try{o.stop();}catch{}o.disconnect();}
-}
-function playCue(kind,context){
-  const notes=CUES[kind];if(!notes)return;
-  stopCue();
-  const start=context.currentTime+.02,step=.14,length=.12;
-  const nodes=notes.map((frequency,i)=>{
-    const o=context.createOscillator(),g=context.createGain(),t=start+i*step;
-    o.type='triangle';o.frequency.value=frequency;
-    g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.065,t+.015);g.gain.exponentialRampToValueAtTime(.0001,t+length);
-    o.connect(g).connect(context.destination);o.start(t);o.stop(t+length+.02);
-    o.addEventListener('ended',()=>{o.disconnect();g.disconnect();});return o;
-  });
-  state.cueNodes=nodes;
-  nodes.at(-1).addEventListener('ended',()=>{if(state.cueNodes===nodes)state.cueNodes=null;});
-  state.muteUntil=Math.max(state.muteUntil,performance.now()+notes.length*step*1000+220);
-}
-function maybeCue(kind,key){
-  if(!state.sound||state.context?.state!=='running'||state.reference||state.lastCueKey===key)return;
-  // El éxito se prioriza; los demás cambios esperan al menos 1,3 s.
-  if(!['tuned','complete'].includes(kind)&&performance.now()-state.lastCueTime<1300)return;
-  state.lastCueKey=key;state.lastCueTime=performance.now();playCue(kind,state.context);
-}
-$('sound-toggle').addEventListener('click',()=>{
-  state.sound=!state.sound;$('sound-toggle').setAttribute('aria-pressed',String(state.sound));
-  setText('sound-label',`Avisos sonoros: ${state.sound?'SÍ':'NO'}`);
-  if(!state.sound)stopCue();else state.lastCueKey=null;
-});
-for(const button of document.querySelectorAll('[data-cue]'))button.addEventListener('click',async()=>{
-  try{stopReference();const context=await getContext();playCue(button.dataset.cue,context);}
-  catch(error){ui.message.textContent=`No se pudo reproducir el sonido: ${error.message}`;}
-});
-// HTMLAudioElement.play() se invoca directamente en el clic, sin esperar permisos ni AudioContext.
-function stopReference(){
-  state.referenceGeneration++;
-  if(state.reference){const audio=state.reference.audio;audio.pause();audio.currentTime=0;audio.onended=null;audio.onerror=null;state.reference=null;state.muteUntil=Math.max(state.muteUntil,performance.now()+220);}
-  for(const button of stringButtons.values())button.classList.remove('is-playing');
-  setText('audio-status','♪ Pulsa una nota para escucharla.');
-}
-function playReference(string){
-  stopReference();stopCue();
-  const audio=referenceAudio.get(string.number),generation=state.referenceGeneration;
-  state.reference={audio,string};
-  const button=stringButtons.get(string.number);button.classList.add('is-playing');
-  clearReading('Escucha la referencia');
-  setText('audio-status',`♪ Preparando ${string.solfege} (${string.note})…`);
-  const finish=(error=false)=>{
-    if(generation!==state.referenceGeneration)return;
-    stopReference();
-    clearReading(state.active?'Toca una cuerda':'Activa el micrófono');
-    setText('audio-status',error?'No se pudo reproducir. Pulsa de nuevo y comprueba el volumen.':`✓ ${string.note} · pulsa otra vez para repetir.`);
-  };
-  audio.onended=()=>finish();audio.onerror=()=>finish(true);
-  try{
-    audio.currentTime=0;audio.volume=1;
-    const playing=audio.play();
-    Promise.resolve(playing).then(()=>{if(generation===state.referenceGeneration)setText('audio-status',`♪ Sonando ${string.solfege} (${string.note}) · ${string.hz.toFixed(2)} Hz`);}).catch(()=>finish(true));
-  }catch{finish(true);}
-}
+import {STRINGS,centsBetween,nearestString,detectPitch} from './pitch.js?v=0.5.1';
+import {guidanceFor,CUES} from './guidance.js?v=0.5.1';
+const $=id=>document.getElementById(id),screen=document.querySelector('.screen'),audio=$('reference-audio');
+const AC=window.AudioContext||window.webkitAudioContext;
+const state={selected:STRINGS[0],target:STRINGS[0],auto:false,tuned:new Set(),sound:true,active:false,busy:false,context:null,stream:null,source:null,analyser:null,samples:null,frame:0,history:[],lastGood:0,lastAnalysis:0,key:'',streak:0,lastCue:'',lastCueTime:-Infinity,mutedUntil:0,reference:null,cue:null,micGeneration:0};
+const buttons=new Map();
+const setText=(id,text)=>{if($(id).textContent!==text)$(id).textContent=text;};
+function error(message=''){setText('error',message);$('error').hidden=!message;}
+function instruction(kind,title,body){screen.dataset.state=kind;setText('instruction-title',title);setText('instruction-body',body);}
+function refresh(){const s=state.target;setText('target-note',s?`${s.solfege} · ${s.note}`:'Automático');setText('current-string',s?`${s.number}.ª cuerda`:'Toca una cuerda');setText('progress',`${state.tuned.size}/6 afinadas`);for(const [n,b] of buttons){b.classList.toggle('is-target',s?.number===n);b.classList.toggle('is-tuned',state.tuned.has(n));b.classList.toggle('is-playing',state.reference?.string.number===n);b.setAttribute('aria-pressed',String(s?.number===n));}for(const line of document.querySelectorAll('[data-line]')){const n=Number(line.dataset.line);line.classList.toggle('is-target',s?.number===n);line.classList.toggle('is-tuned',state.tuned.has(n));}}
+function setAuto(on){state.auto=on;$('auto').setAttribute('aria-pressed',String(on));setText('auto',`Auto: ${on?'sí':'no'}`);}
+function clearMeter(){state.history=[];state.key='';state.streak=0;$('needle').hidden=true;$('meter').setAttribute('aria-valuenow','0');$('meter').setAttribute('aria-valuetext','Sin señal');}
+function waiting(){clearMeter();state.target=state.auto?null:state.selected;instruction('waiting',state.active?'Toca una cuerda':'Activa el micrófono',state.active?(state.auto?'Toca una cuerda al aire.':`Toca la ${state.selected.number}.ª cuerda al aire.`):'O pulsa una nota para escucharla.');refresh();}
+function context(){if(!AC)throw new Error('Web Audio no disponible');if(!state.context||state.context.state==='closed')state.context=new AC();return state.context;}
+function session(type){try{if(navigator.audioSession)navigator.audioSession.type=type;}catch{}}
+function stopCue(){if(state.cue){for(const n of state.cue){try{n.stop();}catch{}}state.cue=null;}}
+function stopReference(){const r=state.reference;state.reference=null;audio.onended=audio.onerror=audio.onplaying=null;audio.pause();if(r){clearTimeout(r.timer);if(r.node){try{r.node.stop();}catch{}}state.mutedUntil=performance.now()+240;}refresh();}
+function finishReference(r,failed=false){if(state.reference!==r)return;stopReference();waiting();setText('audio-status',failed?'♪ Pulsa la nota para reintentar.':`♪ ${r.string.note} · Pulsa para repetir`);if(failed)error('No se pudo reproducir. Prueba con el micrófono apagado y revisa el volumen.');}
+function playing(r){if(state.reference!==r)return;clearTimeout(r.timer);setText('audio-status',`♪ Sonando ${r.string.solfege} (${r.string.note})`);r.timer=setTimeout(()=>finishReference(r),3200);}
+// Sonido de cuerda pulsada con armónicos; alternativa independiente de los archivos.
+function makeBuffer(ctx,hz){const rate=ctx.sampleRate,len=Math.floor(rate*2.2),buf=ctx.createBuffer(1,len,rate),x=buf.getChannelData(0);let peak=0;const amps=[1,.70,.52,.28,.19,.11,.08];for(let i=0;i<len;i++){const t=i/rate;let v=0;for(let j=0;j<amps.length;j++)v+=amps[j]*Math.sin(2*Math.PI*hz*(j+1)*t)*Math.exp(-t*(.8+.32*(j+1)));x[i]=v*Math.min(t/.012,1)*Math.min((2.2-t)/.12,1);peak=Math.max(peak,Math.abs(x[i]));}if(peak)for(let i=0;i<len;i++)x[i]*=.8/peak;return buf;}
+function synth(r,onFailure){let ctx,resume,failed=false;const fail=()=>{if(failed||state.reference!==r)return;failed=true;clearTimeout(r.timer);onFailure();};try{ctx=context();resume=ctx.state==='running'?Promise.resolve():ctx.resume();}catch{fail();return;}r.timer=setTimeout(fail,1800);Promise.resolve(resume).then(()=>{if(failed||state.reference!==r)return;if(ctx.state!=='running')throw new Error('Audio suspendido');const node=ctx.createBufferSource();node.buffer=makeBuffer(ctx,r.string.hz);node.connect(ctx.destination);r.node=node;node.onended=()=>{node.disconnect();finishReference(r);};node.start();playing(r);}).catch(fail);}
+// play() se llama dentro del toque, no después de pedir permisos ni descargar datos.
+function media(r,format,onFailure){if(state.reference!==r)return;let failed=false;const fail=()=>{if(failed||state.reference!==r)return;failed=true;clearTimeout(r.timer);audio.onended=audio.onerror=audio.onplaying=null;audio.pause();onFailure();};audio.onended=()=>finishReference(r);audio.onerror=fail;audio.onplaying=()=>playing(r);audio.src=`./assets/audio/${r.string.note}.${format}?v=0.5.1`;audio.muted=false;audio.volume=1;r.timer=setTimeout(fail,3500);try{Promise.resolve(audio.play()).then(()=>{if(!failed&&state.reference===r)playing(r);}).catch(fail);}catch{fail();}}
+function playReference(string){stopReference();stopCue();error();setAuto(false);state.selected=state.target=string;state.lastCue='';clearMeter();const r={string,timer:null,node:null};state.reference=r;refresh();instruction('waiting','Escucha la nota',`Después toca la ${string.number}.ª cuerda.`);setText('audio-status',`♪ Preparando ${string.note}…`);session(state.active?'play-and-record':'playback');const fail=()=>finishReference(r,true);const files=()=>media(r,'mp3',()=>media(r,'wav',fail));if(state.active){synth(r,files);}else{media(r,'mp3',()=>media(r,'wav',()=>synth(r,fail)));}}
+for(const s of STRINGS){const b=document.createElement('button');b.type='button';b.className='string';b.dataset.string=s.number;b.setAttribute('aria-label',`Escuchar ${s.number}.ª cuerda, ${s.solfege} ${s.note}`);b.innerHTML=`<span><strong>${s.note}</strong><small>${s.number}ª ${s.solfege}</small></span><img src="./assets/sprites/speaker.png" alt="">`;b.addEventListener('click',()=>playReference(s));$('strings').append(b);buttons.set(s.number,b);}
+function cue(kind,key){if(!state.sound||state.reference||state.lastCue===key||state.context?.state!=='running')return;if(kind!=='tuned'&&kind!=='complete'&&performance.now()-state.lastCueTime<1800)return;state.lastCue=key;state.lastCueTime=performance.now();stopCue();const ctx=state.context,notes=CUES[kind];if(!notes)return;const start=ctx.currentTime+.02;state.cue=notes.map((hz,i)=>{const node=ctx.createOscillator(),gain=ctx.createGain(),t=start+i*.15;node.type='triangle';node.frequency.value=hz;gain.gain.setValueAtTime(.0001,t);gain.gain.exponentialRampToValueAtTime(.12,t+.02);gain.gain.exponentialRampToValueAtTime(.0001,t+.13);node.connect(gain).connect(ctx.destination);node.onended=()=>{node.disconnect();gain.disconnect();};node.start(t);node.stop(t+.14);return node;});state.mutedUntil=performance.now()+notes.length*150+250;}
+function render(hz){const target=state.auto?nearestString(hz):state.selected;state.target=target;const cents=centsBetween(hz,target.hz),kind=guidanceFor(cents),key=`${target.number}:${kind}`;state.streak=state.key===key?state.streak+1:1;state.key=key;const confirmed=kind==='tuned'&&state.streak>=3,wasComplete=state.tuned.size===6;if(confirmed)state.tuned.add(target.number);if(state.streak>=3&&kind!=='tuned')state.tuned.delete(target.number);const complete=!wasComplete&&state.tuned.size===6;const pos=Math.max(-50,Math.min(50,cents));$('needle').hidden=false;$('needle').style.left=`${50+pos}%`;$('meter').setAttribute('aria-valuenow',String(Math.round(pos)));$('meter').setAttribute('aria-valuetext',`${Math.round(cents)} cents`);if(kind==='check')instruction('check','Comprueba la cuerda','Escucha su nota. No fuerces la clavija.');else if(kind==='low')instruction('low','↑ Tensa un poquito','Suena grave. Ajusta y vuelve a tocar.');else if(kind==='high')instruction('high','↓ Afloja un poquito','Suena aguda. Ajusta y vuelve a tocar.');else if(confirmed)instruction('tuned',state.tuned.size===6?'¡Las seis afinadas!':'✓ ¡Afinada!',state.tuned.size===6?'¡Lo lograste, Miss Meri!':'¡Muy bien! Elige otra cuerda.');else instruction('waiting','¡Casi está!','Deja sonar la cuerda.');refresh();if(state.streak>=3&&kind!=='check')cue(complete?'complete':kind,key);}
+function loop(now){if(!state.active)return;state.frame=requestAnimationFrame(loop);if(state.reference||now<state.mutedUntil||now-state.lastAnalysis<65)return;state.lastAnalysis=now;state.analyser.getFloatTimeDomainData(state.samples);const p=detectPitch(state.samples,state.context.sampleRate);if(!p){if(now-state.lastGood>550&&!$('needle').hidden)waiting();return;}state.lastGood=now;const last=state.history.at(-1);if(last&&Math.abs(centsBetween(p.hz,last))>80)state.history=[];state.history.push(p.hz);if(state.history.length>5)state.history.shift();const sorted=[...state.history].sort((a,b)=>a-b);render(sorted[Math.floor(sorted.length/2)]);}
+function micUI(){ $('mic').setAttribute('aria-pressed',String(state.active));setText('mic-label',state.active?'Detener micrófono':'Activar micrófono');}
+function stopMic(){state.micGeneration++;state.active=false;cancelAnimationFrame(state.frame);state.stream?.getTracks().forEach(t=>t.stop());state.source?.disconnect();state.analyser?.disconnect();state.stream=state.source=state.analyser=null;stopCue();micUI();session('playback');waiting();}
+async function startMic(){if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia){error('El micrófono necesita HTTPS o localhost.');return;}state.busy=true;$('mic').disabled=true;const generation=++state.micGeneration;let stream;try{session('play-and-record');const ctx=context();await ctx.resume();stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false},video:false});if(generation!==state.micGeneration){stream.getTracks().forEach(t=>t.stop());return;}state.stream=stream;state.source=ctx.createMediaStreamSource(stream);state.analyser=ctx.createAnalyser();state.analyser.fftSize=4096;state.source.connect(state.analyser);state.samples=new Float32Array(4096);state.active=true;state.lastGood=0;state.lastAnalysis=0;state.lastCue='';micUI();waiting();state.frame=requestAnimationFrame(loop);for(const t of stream.getAudioTracks())t.addEventListener('ended',()=>{if(state.stream===stream){stopMic();error('El micrófono se desconectó.');}});}catch(e){stream?.getTracks().forEach(t=>t.stop());if(generation===state.micGeneration){stopMic();error(e.name==='NotAllowedError'?'Permite el micrófono en el navegador.':'No se pudo activar el micrófono.');}}finally{state.busy=false;$('mic').disabled=false;}}
+$('mic').addEventListener('click',()=>{if(state.busy)return;stopReference();error();setText('audio-status','♪ Pulsa una cuerda');if(state.active)stopMic();else startMic();});
+$('auto').addEventListener('click',()=>{stopReference();stopCue();setAuto(!state.auto);state.lastCue='';waiting();});
+$('sound').addEventListener('click',()=>{state.sound=!state.sound;$('sound').setAttribute('aria-pressed',String(state.sound));$('sound').setAttribute('aria-label',`Avisos sonoros ${state.sound?'activados':'desactivados'}`);setText('sound',`♪ Avisos: ${state.sound?'sí':'no'}`);if(!state.sound)stopCue();else state.lastCue='';});
+$('reset').addEventListener('click',()=>{stopReference();stopCue();state.tuned.clear();state.selected=STRINGS[0];setAuto(false);state.lastCue='';waiting();setText('audio-status','♪ Pulsa una cuerda');error();});
 window.addEventListener('pagehide',()=>{stopReference();stopMic();});
-setMode('manual');
-// Evitamos el caché PWA durante el desarrollo local para ver cambios inmediatamente.
-if('serviceWorker' in navigator && !['localhost','127.0.0.1','[::1]'].includes(location.hostname)){
-  window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(console.warn));
-}
+refresh();
+if('serviceWorker' in navigator&&!['localhost','127.0.0.1','[::1]'].includes(location.hostname)){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>reg.update()).catch(console.warn));}

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f5d9e0"><meta name="description" content="Afinador de guitarra acústica para Miss Meri"><link rel="icon" href="./assets/icon-192.png"><link rel="apple-touch-icon" href="./assets/icon-192.png"><link rel="manifest" href="./manifest.webmanifest"><link rel="stylesheet" href="./css/styles.css?v=0.5.1"><title>Meri Tuner</title></head>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f5d9e0"><meta name="description" content="Afinador de guitarra acústica para Miss Meri"><link rel="icon" href="./assets/icon-192.png"><link rel="apple-touch-icon" href="./assets/icon-192.png"><link rel="manifest" href="./manifest.webmanifest"><link rel="stylesheet" href="./css/styles.css?v=0.5.2"><title>Meri Tuner</title></head>
 <body><main class="console">
 <header><div><h1>Meri<span> Tuner</span></h1><p>Afinador de guitarra</p></div><img class="couple-mascot" src="./assets/sprites/meri-cris.png" alt="My Melody toca la guitarra y Cris, una ranita con bandana azul, la mira con un corazón" width="96" height="92"></header>
 <section class="screen" aria-label="Afinación" data-state="waiting">
@@ -8,15 +8,51 @@
 <div class="meter" id="meter" role="meter" aria-label="Afinación" aria-valuemin="-50" aria-valuemax="50" aria-valuenow="0" aria-valuetext="Sin señal"><div class="meter-track"><span class="center"></span><span id="needle" hidden></span></div><div class="meter-labels"><span>Grave</span><span>✓ Afinada</span><span>Aguda</span></div></div>
 </section>
 <button id="mic" class="mic" type="button" aria-pressed="false"><img src="./assets/sprites/mic.png" alt=""><span id="mic-label">Activar micrófono</span></button>
-<section class="strings-panel" aria-label="Selecciona y escucha las cuerdas"><h2>Toca una nota para escucharla</h2><div class="headstock-map"><svg class="headstock-drawing" viewBox="0 0 150 220" aria-hidden="true" shape-rendering="crispEdges">
-          <path d="M26 9H43V3H107V9H124V23H132V137H122V153H111V166H105V220H45V166H39V153H28V137H18V23H26Z" fill="#5b383f"/>
-          <path d="M30 16H47V10H103V16H120V30H125V134H115V150H104V162H46V150H35V134H25V30H30Z" fill="#dda66e"/>
-          <path d="M38 20H48V145H38ZM104 20H113V145H104Z" fill="#edbc83"/><path d="M49 164H101V220H49Z" fill="#81534a"/><path d="M45 161H105V169H45Z" fill="#fff1d5"/>
-          <g fill="#c5a7a6" stroke="#5b383f" stroke-width="3"><path d="M2 30H36V42H2Z M2 91H36V103H2Z M2 152H36V164H2Z M114 30H148V42H114Z M114 91H148V103H114Z M114 152H148V164H114Z"/></g>
-          <g fill="none" stroke="#fff1d5" stroke-linecap="square"><path data-line="6" stroke-width="4" d="M36 158L55 174V220"/><path data-line="5" stroke-width="3.5" d="M36 97L64 174V220"/><path data-line="4" stroke-width="3" d="M36 36L72 174V220"/><path data-line="3" stroke-width="2.5" d="M114 36L80 174V220"/><path data-line="2" stroke-width="2" d="M114 97L88 174V220"/><path data-line="1" stroke-width="1.5" d="M114 158L96 174V220"/></g>
-          <g fill="#fff3e3" stroke="#7d5653" stroke-width="2"><rect x="30" y="30" width="12" height="12"/><rect x="30" y="91" width="12" height="12"/><rect x="30" y="152" width="12" height="12"/><rect x="108" y="30" width="12" height="12"/><rect x="108" y="91" width="12" height="12"/><rect x="108" y="152" width="12" height="12"/></g>
+<section class="strings-panel" aria-label="Selecciona y escucha las cuerdas"><h2>Toca una nota para escucharla</h2><div class="headstock-map"><svg class="headstock-drawing" viewBox="0 0 150 220" preserveAspectRatio="none" aria-hidden="true" shape-rendering="crispEdges">
+          <!-- Pala de frente, tres clavijas por lado. La cejuela está abajo. -->
+          <path d="M25 18H42V10H56V4H94V10H108V18H125V178L106 192V220H44V192L25 178Z" fill="#643d39"/>
+          <path d="M31 24H46V16H60V10H90V16H104V24H119V175L101 188H49L31 175Z" fill="#dda66e"/>
+          <path d="M34 27H39V176H34ZM111 27H116V176H111Z" fill="#edbc83"/>
+          <path d="M49 191H101V220H49Z" fill="#795048"/>
+          <g>
+            <rect x="11" y="29" width="31" height="8" fill="#baaaa7" stroke="#643d39" stroke-width="2"/>
+            <path data-line="4" d="M42 33 L71 192 V220" fill="none" stroke="#fff1d5" stroke-width="2.80"/>
+            <rect class="peg-key" x="2" y="22" width="15" height="22" rx="3" fill="#e5d6d0" stroke="#643d39" stroke-width="2"/>
+            <circle class="peg-post" cx="42" cy="33" r="6" fill="#fff3e3" stroke="#7d5653" stroke-width="2"/>
+          </g>
+          <g>
+            <rect x="11" y="95" width="31" height="8" fill="#baaaa7" stroke="#643d39" stroke-width="2"/>
+            <path data-line="5" d="M42 99 L63 192 V220" fill="none" stroke="#fff1d5" stroke-width="3.25"/>
+            <rect class="peg-key" x="2" y="88" width="15" height="22" rx="3" fill="#e5d6d0" stroke="#643d39" stroke-width="2"/>
+            <circle class="peg-post" cx="42" cy="99" r="6" fill="#fff3e3" stroke="#7d5653" stroke-width="2"/>
+          </g>
+          <g>
+            <rect x="11" y="161" width="31" height="8" fill="#baaaa7" stroke="#643d39" stroke-width="2"/>
+            <path data-line="6" d="M42 165 L55 192 V220" fill="none" stroke="#fff1d5" stroke-width="3.70"/>
+            <rect class="peg-key" x="2" y="154" width="15" height="22" rx="3" fill="#e5d6d0" stroke="#643d39" stroke-width="2"/>
+            <circle class="peg-post" cx="42" cy="165" r="6" fill="#fff3e3" stroke="#7d5653" stroke-width="2"/>
+          </g>
+          <g>
+            <rect x="108" y="29" width="31" height="8" fill="#baaaa7" stroke="#643d39" stroke-width="2"/>
+            <path data-line="3" d="M108 33 L79 192 V220" fill="none" stroke="#fff1d5" stroke-width="2.35"/>
+            <rect class="peg-key" x="133" y="22" width="15" height="22" rx="3" fill="#e5d6d0" stroke="#643d39" stroke-width="2"/>
+            <circle class="peg-post" cx="108" cy="33" r="6" fill="#fff3e3" stroke="#7d5653" stroke-width="2"/>
+          </g>
+          <g>
+            <rect x="108" y="95" width="31" height="8" fill="#baaaa7" stroke="#643d39" stroke-width="2"/>
+            <path data-line="2" d="M108 99 L87 192 V220" fill="none" stroke="#fff1d5" stroke-width="1.90"/>
+            <rect class="peg-key" x="133" y="88" width="15" height="22" rx="3" fill="#e5d6d0" stroke="#643d39" stroke-width="2"/>
+            <circle class="peg-post" cx="108" cy="99" r="6" fill="#fff3e3" stroke="#7d5653" stroke-width="2"/>
+          </g>
+          <g>
+            <rect x="108" y="161" width="31" height="8" fill="#baaaa7" stroke="#643d39" stroke-width="2"/>
+            <path data-line="1" d="M108 165 L95 192 V220" fill="none" stroke="#fff1d5" stroke-width="1.45"/>
+            <rect class="peg-key" x="133" y="154" width="15" height="22" rx="3" fill="#e5d6d0" stroke="#643d39" stroke-width="2"/>
+            <circle class="peg-post" cx="108" cy="165" r="6" fill="#fff3e3" stroke="#7d5653" stroke-width="2"/>
+          </g>
+          <rect x="44" y="188" width="62" height="6" fill="#fff1d5" stroke="#936b50" stroke-width="1"/>
         </svg><div id="strings" class="strings" role="group" aria-label="Cuerdas de la guitarra"></div></div><p id="audio-status" role="status" aria-live="polite">♪ Pulsa una cuerda</p><p id="error" role="alert" hidden></p></section>
 <div class="bottom"><span id="progress">0/6 afinadas</span><button type="button" id="auto" aria-pressed="false">Auto: no</button><button type="button" id="sound" aria-pressed="true" aria-label="Avisos sonoros activados">♪ Avisos: sí</button><button id="reset" type="button" aria-label="Reiniciar afinación" title="Reiniciar afinación">↻</button></div>
 <details><summary>Ayuda</summary><p>Elige la cuerda, escucha su sonido y, cuando termine, toca la misma cuerda al aire. Ajusta la tensión poco a poco según la pantalla. El clavijero es una guía de un modelo habitual de tres clavijas por lado, visto de frente. Sigue siempre la cuerda en tu guitarra hasta su clavija. No fuerces la tensión.</p><p>Si no oyes la referencia, sube el volumen multimedia, desconecta el Bluetooth y prueba con el micrófono apagado. En iPhone prueba también desactivar el modo silencio y abrir el enlace directamente en Safari.</p><p>Auto intenta identificar la cuerda por su frecuencia; para una guitarra muy desafinada es mejor elegirla manualmente. El audio del micrófono no se graba ni se envía.</p></details>
-<footer>Hecho con ♥ por Cris · Para Miss Meri · v0.5.1</footer>
-</main><audio id="reference-audio" preload="none" playsinline></audio><script type="module" src="./js/app.js?v=0.5.1"></script></body></html>
+<footer>Hecho con ♥ por Cris · Para Miss Meri · v0.5.2</footer>
+</main><audio id="reference-audio" preload="none" playsinline></audio><script type="module" src="./js/app.js?v=0.5.2"></script></body></html>

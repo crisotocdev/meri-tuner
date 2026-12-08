@@ -2,3 +2,21 @@
 
 /* Ilustración de Meri y Cris: ocupa el lugar de la mascota anterior. */
 header .couple-mascot{width:96px;height:92px;flex:0 0 auto;object-fit:contain;image-rendering:pixelated}header>div{min-width:0}@media(max-width:350px){header .couple-mascot{width:76px;height:76px}header h1{font-size:24px}}
+
+/* Vichy rosa y blanco, solamente detrás de Meri y Cris. */
+header .couple-mascot {
+  background-color: #fff9f6;
+  background-image: linear-gradient(90deg, #e69ab259 50%, transparent 50%),
+                    linear-gradient(#e69ab259 50%, transparent 50%);
+  background-size: 16px 16px;
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  padding: 4px;
+}
+/* Los centros de las tres filas coinciden con y=33, 99 y 165 del SVG. */
+.strings { bottom: 10%; gap: 0 4px; }
+.headstock-drawing [data-line].is-target ~ .peg-key,
+.headstock-drawing [data-line].is-target ~ .peg-post { fill: #e897b5; stroke: #a73d67; }
+.headstock-drawing [data-line].is-tuned ~ .peg-key,
+.headstock-drawing [data-line].is-tuned ~ .peg-post { fill: #c5dfb7; stroke: #43865e; }
+@media (max-width:350px) { .string { min-height: 43px; } }
